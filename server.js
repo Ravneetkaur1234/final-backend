@@ -2,128 +2,112 @@ const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
 
-
 const app = express();
-app.use(cors());
-app.use(express.json());
 const port = process.env.PORT || 5000;
 
-mongoose.connect('mongodb+srv://user1:1234@cluster0.wlrffzr.mongodb.net/Activity', {
-    useNewUrlParser: true, // Use the new URL parser instead of the deprecated one
-    useUnifiedTopology: true })
+// ----------------------
+// Middleware
+// ----------------------
+// Enable CORS for all origins (so anyone can use your app)
+const allowedOrigins = [
+    'https://final-frontend-w2yu.onrender.com',
+    'http://localhost:3000'
+];
 
-    .then(() => {
-        console.log('Connected to MongoDB');
-        // Start the Express server only after successfully connecting to MongoDB
-        app.listen(port, () => {
-            console.log('Task API Server is running on port ' + port);
-        });
-    })
-    .catch((error) => {
-        // Log any errors that occur during the MongoDB connection
-        console.error('Error connecting to MongoDB:', error);
+app.use(cors({
+    origin: allowedOrigins
+}));
+
+app.use(express.json());
+
+// ----------------------
+// MongoDB Connection
+// ----------------------
+mongoose.connect(
+  'mongodb+srv://user1:1234@cluster0.wlrffzr.mongodb.net/Activity',
+  {
+    useNewUrlParser: true,
+    useUnifiedTopology: true,
+  }
+)
+.then(() => {
+    console.log('Connected to MongoDB');
+    app.listen(port, () => {
+        console.log(`Task API Server is running on port ${port}`);
     });
-
-    const Schema = mongoose.Schema;
-
-// Create a Schema object for the Task model
-// This schema defines the structure of task documents in the MongoDB collection.
-const taskSchema = new Schema({
-    activity: { type: String, required: true  }
+})
+.catch((error) => {
+    console.error('Error connecting to MongoDB:', error);
 });
 
-// Create a Mongoose model from the taskSchema.
-// This model provides an interface to interact with the 'tasks' collection in MongoDB.
-// Mongoose automatically pluralizes "Task" to "tasks" for the collection name.
-const Task = mongoose.model("Task", taskSchema);
+// ----------------------
+// Task Schema & Model
+// ----------------------
+const taskSchema = new mongoose.Schema({
+    activity: { type: String, required: true }
+});
 
+const Task = mongoose.model('Task', taskSchema);
 
-// ############################################# //
-// ##### Task API Routes Setup #####
-// ############################################# //
-
-// Create an Express Router instance to handle task-related routes.
+// ----------------------
+// Routes
+// ----------------------
 const router = express.Router();
-
-// Mount the router middleware at the '/api/tasks' path.
-// All routes defined on this router will be prefixed with '/api/tasks'.
 app.use('/api/tasks', router);
 
-// Route to get all tasks from the database.
-// Handles GET requests to '/api/tasks/'.
-router.route("/")
-    .get(async (req, res) => { // Added async
-        try {
-            const tasks = await Task.find(); // Added await
-            res.json(tasks);
-        } catch (err) {
-            res.status(400).json("Error: " + err);
-        }
-    });
-    router.route("/add")
-    .post(async (req, res) => { // Added async
-        // Extract attributes from the request body.
-        const activity = req.body.activity;
+// Get all tasks
+router.get('/', async (req, res) => {
+    try {
+        const tasks = await Task.find();
+        res.json(tasks);
+    } catch (err) {
+        res.status(400).json('Error: ' + err);
+    }
+});
 
-        // Create a new Task object using the extracted data.
-        const newTask = new Task({
-            activity
-        });
+// Add a task
+router.post('/add', async (req, res) => {
+    try {
+        const { activity } = req.body;
+        const newTask = new Task({ activity });
+        await newTask.save();
+        res.json('Task added!');
+    } catch (err) {
+        res.status(400).json('Error: ' + err);
+    }
+});
 
-        try {
-            await newTask.save(); // Added await
-            res.json("Task added!");
-        } catch (err) {
-            res.status(400).json("Error: " + err);
-        }
-    });
+// Get task by ID
+router.get('/:id', async (req, res) => {
+    try {
+        const task = await Task.findById(req.params.id);
+        res.json(task);
+    } catch (err) {
+        res.status(400).json('Error: ' + err);
+    }
+});
 
-// Route to get a specific task by its ID.
-// Handles GET requests to '/api/tasks/:id'.
-router.route("/:id")
-    .get(async (req, res) => { // Added async
-        try {
-            const task = await Task.findById(req.params.id); // Added await
-            res.json(task);
-        } catch (err) {
-            res.status(400).json("Error: " + err);
-        }
-    });
+// Update task by ID
+router.put('/update/:id', async (req, res) => {
+    try {
+        const task = await Task.findById(req.params.id);
+        if (!task) return res.status(404).json('Error: Task not found');
 
-// Route to add a new task to the database.
-// Handles POST requests to '/api/tasks/add'.
+        task.activity = req.body.activity;
+        await task.save();
+        res.json('Task updated!');
+    } catch (err) {
+        res.status(400).json('Error: ' + err);
+    }
+});
 
-// Route to update an existing task by its ID.
-// Handles PUT requests to '/api/tasks/update/:id'.
-router.route("/update/:id")
-    .put(async (req, res) => { // Added async
-        try {
-            const task = await Task.findById(req.params.id); // Added await
-            if (!task) {
-                return res.status(404).json("Error: Task not found");
-            }
-
-            // Update the task's attributes with data from the request body.
-            task.activity = req.body.activity;
-
-            await task.save(); // Added await
-            res.json("Task updated!");
-        } catch (err) {
-            res.status(400).json("Error: " + err);
-        }
-    });
-
-// Route to delete a task by its ID.
-// Handles DELETE requests to '/api/tasks/delete/:id'.
-router.route("/delete/:id")
-    .delete(async (req, res) => { // Added async
-        try {
-            const deletedTask = await Task.findByIdAndDelete(req.params.id); // Added await
-            if (!deletedTask) {
-                return res.status(404).json("Error: Task not found");
-            }
-            res.json("Task deleted.");
-        } catch (err) {
-            res.status(400).json("Error: " + err);
-        }
-    });
+// Delete task by ID
+router.delete('/delete/:id', async (req, res) => {
+    try {
+        const deletedTask = await Task.findByIdAndDelete(req.params.id);
+        if (!deletedTask) return res.status(404).json('Error: Task not found');
+        res.json('Task deleted.');
+    } catch (err) {
+        res.status(400).json('Error: ' + err);
+    }
+});
